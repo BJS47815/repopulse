@@ -1,20 +1,15 @@
-# Loads Python built-ins so you don't need third-party packages yet: 
-# JSON parsing, command-line arguments, HTTP/network errors, and HTTP requests.
-
+import argparse
 import json
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 
-# Defines a reusable function expecting a owner/repo string 
-# and returning a parsed JSON dictionary.
+from state_store import evaluate_release_state, load_state, save_state
+
+
 def fetch_latest_release(repo: str) -> dict:
-    # Builds the GitHub REST endpoint for the repo’s newest published release.
     url = f"https://api.github.com/repos/{repo}/releases/latest"
-
-    # Attaches required headers. 
-    # GitHub’s API rejects requests without a User-Agent header, 
-    # and Accept pins the API response format.
     request = urllib.request.Request(
         url,
         headers={
@@ -22,48 +17,65 @@ def fetch_latest_release(repo: str) -> dict:
             "User-Agent": "RepoPulse-Learner",
         },
     )
-    # Opens the connection with a 10-second timeout 
-    # (so a hung network call can't freeze your script forever) 
-    # and auto-closes the socket when done.
     with urllib.request.urlopen(request, timeout=10) as response:
-        
-        # Reads raw bytes, decodes UTF-8 text, and converts JSON into a Python dict.
-        payload = response.read().decode("utf=8")
+        payload = response.read().decode("utf-8")
         return json.loads(payload)
 
-# Returns an exit code (0 = success, 1 = failure), 
-# which is how shells and CI pipelines know whether a script passed.
-def main() -> int:
 
-    # Reads the first argument after the script name, 
-    # falling back to psf/requests if you didn't pass one.
-    repo = sys.argv[1] if len(sys.argv) > 1 else "psf/requests"
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Check latest GitHub release.")
+    parser.add_argument(
+        "repo",
+        nargs="?",
+        default="psf/requests",
+        help="Target repository in owner/repo format",
+    )
+    parser.add_argument(
+        "--state",
+        type=Path,
+        default=Path("state.json"),
+        help="Path to JSON state file",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    repo = args.repo
+
     try:
         release = fetch_latest_release(repo)
-
-    # Catches HTTP status failures (like 404 if a repo has no releases) 
-    # and connection errors cleanly instead of dumping a raw traceback.    
     except urllib.error.HTTPError as exc:
-        print(f"GitHub API error for {repo}: HTTP {exc.code}")
+        if exc.code == 404:
+            print(f"No published latest release found for {repo} (HTTP 404)")
+        else:
+            print(f"GitHub API error for {repo}: HTTP {exc.code}")
         return 1
     except urllib.error.URLError as exc:
         print(f"Network error for {repo}: {exc.reason}")
         return 1
 
-    # Safely reads keys with defaults so missing fields don't crash the script.
     tag = release.get("tag_name", "unknown")
     name = release.get("name") or "(no title)"
     published_at = release.get("published_at", "unknown")
     html_url = release.get("html_url", "")
 
-    # Outputs a clean human-readable summary.
+    state = load_state(args.state)
+    should_alert, previous_tag = evaluate_release_state(state, repo, tag)
+
+    if not should_alert:
+        print(f"No new release for {repo} (still at {tag})")
+        return 0
+
+    save_state(args.state, state)
+    transition = f"{previous_tag} -> {tag}" if previous_tag else f"new -> {tag}"
+    print(f"ALERT [{transition}]")
     print(f"Repo:      {repo}")
     print(f"Release:   {name} ({tag})")
     print(f"Published: {published_at}")
     print(f"URL:       {html_url}")
     return 0
 
-# Ensures main() only runs when you execute the file directly, 
-# not if another file imports fetch_latest_release later for unit tests.
+
 if __name__ == "__main__":
     raise SystemExit(main())
