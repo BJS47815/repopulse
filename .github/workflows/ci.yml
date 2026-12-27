@@ -1,0 +1,27 @@
+name: CI
+
+# Triggers workflow every Pull Request and on every push to main
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    # Requests a clean GitHub-hosted Ubuntu runner for each run.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4 # Downloads your branch’s code onto that runner.
+
+      - name: Set up Python
+        uses: actions/setup-python@v5 # Installs Python (pinned to 3.12 for predictable CI runs) and caches pip downloads to speed up future runs.
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install pytest
+        run: python -m pip install --upgrade pip pytest
+
+      - name: Run unit tests
+        run: python -m pytest -v # Runs the exact same module-aware test command you used locally.
