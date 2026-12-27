@@ -51,23 +51,28 @@ def test_fetch_latest_release_parses_json(monkeypatch):
     assert result["html_url"].endswith("/v2.34.2")
 
 
-def test_main_prints_summary_and_returns_zero(monkeypatch, capsys):
+# In tests/test_check_release.py
+def test_main_prints_summary_and_returns_zero(monkeypatch, capsys, tmp_path):
     sample = {
         "tag_name": "v1.0.0",
         "name": "First Release",
         "published_at": "2026-01-01T00:00:00Z",
         "html_url": "https://example.invalid/release",
     }
+    state_file = tmp_path / "state.json"
 
     monkeypatch.setattr(
         check_release.urllib.request,
         "urlopen",
         lambda request, timeout=10: FakeResponse(sample),
     )
-    monkeypatch.setattr(sys, "argv", ["check_release.py", "demo/repo"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["check_release.py", "demo/repo", "--state", str(state_file)],
+    )
 
     exit_code = check_release.main()
-    #A built-in pytest fixture that captures whatever your script prints to stdout/stderr so you can assert on it.
     captured = capsys.readouterr()
 
     assert exit_code == 0
