@@ -1,3 +1,6 @@
 .env
 __psycache__/
 .venv/
+state.json
+*.tmp
+
