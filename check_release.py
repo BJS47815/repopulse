@@ -5,6 +5,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from notifier import ReleaseAlert, deliver_alert
 from state_store import evaluate_release_state, load_state, save_state
 
 
@@ -35,6 +36,28 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         type=Path,
         default=Path("state.json"),
         help="Path to JSON state file",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print alerts to stdout without sending webhook requests",
+    )
+    parser.add_argument(
+        "--webhook-url",
+        default=None,
+        help="Optional Discord or Slack incoming webhook URL",
+    )
+    parser.add_argument(
+        "--provider",
+        choices=["slack", "discord"],
+        default="slack",
+        help="Webhook payload format (default: slack)",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=10.0,
+        help="Webhook request timeout in seconds (default: 10.0)",
     )
     return parser.parse_args(argv)
 
@@ -68,12 +91,21 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     save_state(args.state, state)
-    transition = f"{previous_tag} -> {tag}" if previous_tag else f"new -> {tag}"
-    print(f"ALERT [{transition}]")
-    print(f"Repo:      {repo}")
-    print(f"Release:   {name} ({tag})")
-    print(f"Published: {published_at}")
-    print(f"URL:       {html_url}")
+    alert = ReleaseAlert(
+        repo=repo,
+        tag=tag,
+        name=name,
+        published_at=published_at,
+        url=html_url,
+        previous_tag=previous_tag,
+    )
+    deliver_alert(
+        alert,
+        dry_run=args.dry_run,
+        webhook_url=args.webhook_url,
+        provider=args.provider,
+        timeout=args.timeout,
+    )
     return 0
 
 
