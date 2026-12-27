@@ -18,7 +18,7 @@ jobs:
         uses: actions/setup-python@v5 # Installs Python (pinned to 3.12 for predictable CI runs) and caches pip downloads to speed up future runs.
         with:
           python-version: "3.12"
-          cache: "pip"
+          
 
       - name: Install pytest
         run: python -m pip install --upgrade pip pytest
