@@ -21,9 +21,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: state.json
-          key: repopulse-state-${{ runner.os }}-v1
+          key: repopulse-state-${{ runner.os }}-v2
           restore-keys: |
-            repopulse-state-${{ runner.os }}-
+            repopulse-state-${{ runner.os }}-v2-
+
 
       - name: Run RepoPulse across watched repos
         env:
