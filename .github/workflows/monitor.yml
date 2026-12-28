@@ -1,0 +1,49 @@
+name: Scheduled Monitor
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore RepoPulse state cache
+        uses: actions/cache@v4
+        with:
+          path: state.json
+          key: repopulse-state-${{ runner.os }}-v1
+          restore-keys: |
+            repopulse-state-${{ runner.os }}-
+
+      - name: Run RepoPulse across watched repos
+        env:
+          WEBHOOK_URL: ${{ secrets.REPOPULSE_WEBHOOK_URL }}
+          WEBHOOK_PROVIDER: ${{ vars.REPOPULSE_WEBHOOK_PROVIDER }}
+        run: |
+          set -euo pipefail
+          REPOS=("psf/requests" "pallets/flask" "pytest-dev/pytest")
+          PROVIDER="${WEBHOOK_PROVIDER:-slack}"
+          DRY_RUN_FLAG="--dry-run"
+          if [ -n "${WEBHOOK_URL:-}" ]; then
+            DRY_RUN_FLAG=""
+          fi
+
+          for repo in "${REPOS[@]}"; do
+            echo "--- Checking $repo ---"
+            python check_release.py "$repo" \
+              --state state.json \
+              $DRY_RUN_FLAG \
+              --webhook-url "${WEBHOOK_URL:-}" \
+              --provider "$PROVIDER" \
+              --timeout 10
+          done
